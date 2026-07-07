@@ -1,6 +1,8 @@
 package com.cineapp.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,6 +22,11 @@ import com.cineapp.util.CSVUtil;
 public class FuncionService {
 
     private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+    private static final LocalTime[] HORARIOS = {
+            LocalTime.of(14, 0), LocalTime.of(17, 0), LocalTime.of(20, 0), LocalTime.of(22, 30)
+    };
+    private static final double PRECIO_POR_MINUTO = 100.0;
+    private static final double PRECIO_BASE_MINIMO = 25000.0;
 
     private final String rutaArchivo;
     private final PeliculaService peliculaService;
@@ -86,6 +93,42 @@ public class FuncionService {
         funciones.add(funcion);
         ordenarPorFecha();
         return funcion;
+    }
+
+    /**
+     * Genera automaticamente una funcion para cada pelicula que todavia no
+     * tenga ninguna, repartiendo las salas de forma rotativa y asignando
+     * horarios habituales de cine (14:00, 17:00, 20:00, 22:30) en dias
+     * sucesivos a partir de manana. El precio base se sugiere en funcion de
+     * la duracion de la pelicula. Si no hay peliculas pendientes o no existe
+     * ninguna sala cargada, no genera nada.
+     */
+    public List<Funcion> generarAutomaticamente() {
+        List<Pelicula> pendientes = peliculaService.listar().stream()
+                .filter(p -> listarPorPelicula(p).isEmpty())
+                .toList();
+        List<Sala> salasDisponibles = salaService.listar();
+        List<Funcion> generadas = new ArrayList<>();
+        if (pendientes.isEmpty() || salasDisponibles.isEmpty()) {
+            return generadas;
+        }
+
+        LocalDate fecha = LocalDate.now().plusDays(1);
+        int slot = 0;
+        for (int i = 0; i < pendientes.size(); i++) {
+            Pelicula pelicula = pendientes.get(i);
+            Sala sala = salasDisponibles.get(i % salasDisponibles.size());
+            LocalDateTime fechaHora = LocalDateTime.of(fecha, HORARIOS[slot]);
+            double precio = PRECIO_BASE_MINIMO + pelicula.getDuracionMinutos() * PRECIO_POR_MINUTO;
+            generadas.add(agregar(fechaHora, pelicula, sala, precio));
+
+            slot++;
+            if (slot == HORARIOS.length) {
+                slot = 0;
+                fecha = fecha.plusDays(1);
+            }
+        }
+        return generadas;
     }
 
     /** RF-19: ordena las funciones por fecha antes de presentarlas. */

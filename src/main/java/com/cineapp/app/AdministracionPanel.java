@@ -6,8 +6,10 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.time.ZoneId;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -16,12 +18,15 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.SpinnerDateModel;
 import javax.swing.table.DefaultTableModel;
 
 import com.cineapp.model.Cliente;
+import com.cineapp.model.Funcion;
 import com.cineapp.model.Pelicula;
 import com.cineapp.model.Reserva;
 import com.cineapp.model.Sala;
@@ -33,8 +38,6 @@ import com.cineapp.util.OutputUtil;
  * listado de clientes y reservas, y guardado manual de los datos.
  */
 public class AdministracionPanel extends JPanel implements RefrescablePanel {
-
-    private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final AppContext appContext;
     private final Runnable onVolver;
@@ -168,15 +171,16 @@ public class AdministracionPanel extends JPanel implements RefrescablePanel {
     }
 
     private JPanel construirTabFuncion() {
-        JTextField fechaField = new JTextField(16);
-        fechaField.setToolTipText("Formato: dd/MM/yyyy HH:mm");
+        JSpinner fechaHoraSpinner = new JSpinner(new SpinnerDateModel());
+        fechaHoraSpinner.setEditor(new JSpinner.DateEditor(fechaHoraSpinner, "dd/MM/yyyy HH:mm"));
+        fechaHoraSpinner.setValue(fechaHoraSugeridaPorDefecto());
         JTextField precioField = new JTextField(10);
 
         JPanel panel = new JPanel(new GridBagLayout());
         GridBagConstraints gc = nuevaRestriccion();
         agregarFila(panel, gc, "Pelicula:", comboPeliculaFuncion);
         agregarFila(panel, gc, "Sala:", comboSalaFuncion);
-        agregarFila(panel, gc, "Fecha/Hora (dd/MM/yyyy HH:mm):", fechaField);
+        agregarFila(panel, gc, "Fecha/Hora:", fechaHoraSpinner);
         agregarFila(panel, gc, "Precio base:", precioField);
 
         JButton agregarBtn = new JButton("Agregar Funcion");
@@ -192,23 +196,51 @@ public class AdministracionPanel extends JPanel implements RefrescablePanel {
                 mostrarError("El precio base debe ser un numero valido.");
                 return;
             }
-            LocalDateTime fechaHora;
-            try {
-                fechaHora = LocalDateTime.parse(fechaField.getText().trim(), FORMATO_FECHA);
-            } catch (DateTimeParseException ex) {
-                mostrarError("La fecha/hora debe tener el formato dd/MM/yyyy HH:mm.");
-                return;
-            }
+            Date fechaSeleccionada = (Date) fechaHoraSpinner.getValue();
+            LocalDateTime fechaHora = LocalDateTime.ofInstant(fechaSeleccionada.toInstant(), ZoneId.systemDefault());
             appContext.getFuncionService().agregar(fechaHora, pelicula, sala, InputUtil.parseDecimal(precioTexto));
             mostrarExito("Funcion agregada correctamente.");
-            fechaField.setText("");
+            fechaHoraSpinner.setValue(fechaHoraSugeridaPorDefecto());
             precioField.setText("");
         });
         gc.gridx = 0;
         gc.gridy++;
         gc.gridwidth = 2;
         panel.add(agregarBtn, gc);
+
+        JButton generarBtn = new JButton("Generar Funciones Automaticamente");
+        generarBtn.setToolTipText("Crea automaticamente una funcion para cada pelicula que todavia no tenga ninguna");
+        generarBtn.addActionListener(e -> generarFuncionesAutomaticamente());
+        gc.gridy++;
+        panel.add(generarBtn, gc);
+
         return panel;
+    }
+
+    private Date fechaHoraSugeridaPorDefecto() {
+        Calendar calendar = Calendar.getInstance();
+        calendar.add(Calendar.DAY_OF_MONTH, 1);
+        calendar.set(Calendar.HOUR_OF_DAY, 14);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTime();
+    }
+
+    /** Genera automaticamente funciones para las peliculas que aun no tengan ninguna. */
+    private void generarFuncionesAutomaticamente() {
+        if (appContext.getSalaService().listar().isEmpty()) {
+            mostrarError("Debe existir al menos una sala registrada para generar funciones.");
+            return;
+        }
+        List<Funcion> generadas = appContext.getFuncionService().generarAutomaticamente();
+        if (generadas.isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                    "No hay peliculas pendientes: todas ya tienen al menos una funcion.",
+                    "Nada que generar", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        mostrarExito(generadas.size() + " funcion(es) generada(s) automaticamente.");
     }
 
     private GridBagConstraints nuevaRestriccion() {

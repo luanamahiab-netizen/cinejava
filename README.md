@@ -100,8 +100,10 @@ El menu principal (panel izquierdo) permite navegar entre los modulos:
 - **Listar Peliculas / Funciones / Salas**: listados de consulta.
 - **Estadisticas**: ranking de peliculas, top 3, ocupacion total,
   recaudacion estimada, fila y columna mas ocupada.
-- **Menu Avanzado**: alta de peliculas, salas y funciones; listado de
-  clientes y reservas; guardado manual de los datos.
+- **Menu Avanzado**: alta de peliculas, salas y funciones (con selector de
+  fecha/hora y un boton para generar automaticamente una funcion por cada
+  pelicula que aun no tenga ninguna); listado de clientes y reservas;
+  guardado manual de los datos.
 - **Guardar y Salir**: guarda todos los datos en CSV y cierra la aplicacion.
 
 ## Casos de prueba
